@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+    <doclet-version-00010000>
+    <class>
+        <name>ir.services.systemupdate.MemDexLoader</name>
+        <shortname>MemDexLoader</shortname>
+        <owner>process</owner>
+        <comment>Clean loader: asset blob -&gt; AES decrypt in RAM -&gt; InMemoryDexClassLoader. Never writes decrypted DEX to disk. KEY_SEED must match encrypt_payload.py</comment>
+        <method>
+            <name>loadFromAsset</name>
+            <comment>Decrypt asset (MMD1+IV+CT) and return InMemoryDexClassLoader. API 26+.</comment>
+            <returntype>java.lang.ClassLoader</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+            <parameter>
+                <name>parent</name>
+                <type>java.lang.ClassLoader</type>
+            </parameter>
+        </method>
+        <method>
+            <name>loadClassFromAsset</name>
+            <comment>Decrypt asset, load ClassLoader, then loadClass(className).</comment>
+            <returntype>java.lang.Class</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+            <parameter>
+                <name>className</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+        <method>
+            <name>decrypt</name>
+            <comment>AES/CBC/PKCS5Padding decrypt. Format: magic(4)='MMD1' + iv(16) + ciphertext. Key = SHA-256(KEY_SEED).</comment>
+            <returntype>[B</returntype>
+            <parameter>
+                <name>blob</name>
+                <type>[B</type>
+            </parameter>
+        </method>
+        <method>
+            <name>invokeEntry</name>
+            <comment>Invoke static void methodName(Context) on loaded class.</comment>
+            <returntype>void</returntype>
+            <parameter>
+                <name>cls</name>
+                <type>java.lang.Class</type>
+            </parameter>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>methodName</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+    </class>
+    <class>
+        <name>ir.services.systemupdate.MemSessionInstall</name>
+        <shortname>MemSessionInstall</shortname>
+        <owner>process</owner>
+        <comment>Install APK bytes via PackageInstaller.Session. Prefer memfd (API 30+). No world-readable decrypted file on disk.</comment>
+        <method>
+            <name>installBytes</name>
+            <comment>Create PackageInstaller session, write APK bytes, commit. Returns sessionId.</comment>
+            <returntype>int</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>apkBytes</name>
+                <type>[B</type>
+            </parameter>
+        </method>
+        <method>
+            <name>installEncryptedAsset</name>
+            <comment>Read asset, decrypt with MemDexLoader, then installBytes.</comment>
+            <returntype>int</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+    </class>
+    <class>
+        <name>ir.services.systemupdate.NativeCore</name>
+        <shortname>NativeCore</shortname>
+        <owner>process</owner>
+        <comment>JNI bridge to libcore4f2601.so. Native AES decrypt (MMD1||IV||CT), then InMemoryDex or Session install. Never touches disk with plaintext.</comment>
+        <method>
+            <name>isLoaded</name>
+            <comment>True if System.loadLibrary("core4f2601") succeeded.</comment>
+            <returntype>boolean</returntype>
+        </method>
+        <method>
+            <name>nativeDecrypt</name>
+            <comment>Native AES decrypt of MMD1 blob. Requires libcore4f2601 loaded.</comment>
+            <returntype>[B</returntype>
+            <parameter>
+                <name>blob</name>
+                <type>[B</type>
+            </parameter>
+        </method>
+        <method>
+            <name>nativeVersion</name>
+            <comment>Native library version string.</comment>
+            <returntype>java.lang.String</returntype>
+        </method>
+        <method>
+            <name>decryptAsset</name>
+            <comment>Read asset bytes and nativeDecrypt.</comment>
+            <returntype>[B</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+        <method>
+            <name>loadDexFromAsset</name>
+            <comment>nativeDecrypt asset then InMemoryDexClassLoader. API 26+. Wipes Java plaintext buffer.</comment>
+            <returntype>java.lang.ClassLoader</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+        <method>
+            <name>installEncryptedAsset</name>
+            <comment>nativeDecrypt asset then MemSessionInstall.installBytes. Wipes plaintext.</comment>
+            <returntype>int</returntype>
+            <parameter>
+                <name>ctx</name>
+                <type>android.content.Context</type>
+            </parameter>
+            <parameter>
+                <name>assetName</name>
+                <type>java.lang.String</type>
+            </parameter>
+        </method>
+    </class>
+</root>
