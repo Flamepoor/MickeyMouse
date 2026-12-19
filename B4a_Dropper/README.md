@@ -52,15 +52,17 @@ B4a_Dropper/
 ├── dropper.b4a               ← پروژهٔ B4A دراپر
 ├── VpnBlind.bas              ← VpnService — blackhole برای vending/GMS
 ├── SessionInstall.bas        ← Session از مسیر فایل (fallback قدیمی)
-├── MemLoader.bas             ← پل B4A به Java لودر
-├── java/
-│   ├── MemDexLoader.java     ← decrypt + InMemoryDexClassLoader
-│   └── MemSessionInstall.java← Session از byte[] / memfd
+├── MemLoader.bas             ← پل B4A به Java لودر (MemDex)
+├── MemDex_B4A/               ← کتابخانهٔ Java آماده (jar + xml)
+│   ├── MemDex.jar
+│   └── MemDex.xml
 ├── tools/
 │   └── encrypt_payload.py    ← ساخت asset رمزشده
 └── Files/
     └── segment-binding.res   ← خروجی اسکریپت (بعد از encrypt)
 ```
+
+**کتابخانه:** محتویات `MemDex_B4A/` را مستقیم داخل پوشهٔ **Additional Libraries** (Library Directory) کپی کن؛ بعد در Libraries Manager تیک `MemDex` را بزن.
 
 پروژهٔ کامل RAT همان `../B4a` است و دست‌نخورده می‌ماند.
 
@@ -86,7 +88,7 @@ B4a_Dropper/
 | مورد | مقدار |
 |------|--------|
 | B4A | 12.8+ / 14.x |
-| JDK | 11+ برای کامپایل کلاس‌های `java/` |
+| JDK | فقط اگر خودت jar را از سورس می‌سازی؛ در حالت عادی `MemDex.jar` کافی است |
 | Python | 3.x + `pip install pycryptodome` |
 | دستگاه تست | API 26+ (InMemory)، API 30+ (memfd ایده‌آل) |
 | Play Protect | روشن روی دستگاه واقعی |
@@ -129,23 +131,29 @@ KEY_SEED=b'MickeyMouse-Dropper-2026'
 [20..]   CBC    = AES-256-CBC(PKCS5) روی کل APK/DEX
 ```
 
-کلید از `SHA-256(KEY_SEED)` ساخته می‌شود. **همان KEY_SEED** باید داخل `MemDexLoader.java` باشد.
+کلید از `SHA-256(KEY_SEED)` ساخته می‌شود. **همان KEY_SEED** باید با کلید داخل `MemDex.jar` (MemDexLoader) یکی باشد.
 
 برای هر کمپین KEY_SEED را عوض کن و دوباره encrypt + recompile دراپر بزن.
 
-### ۳) کلاس‌های Java روی classpath دراپر
+### ۳) کتابخانهٔ MemDex در Library Directory
 
-دو فایل را طوری به پروژه بده که پکیج `ir.services.systemupdate` در APK نهایی باشد:
+کلاس‌های لودر از قبل کامپایل شده‌اند و داخل پوشهٔ `MemDex_B4A` هستند:
 
-- `java/MemDexLoader.java`
-- `java/MemSessionInstall.java`
+| فایل | نقش |
+|------|------|
+| `MemDex.jar` | `MemDexLoader` + `MemSessionInstall` + `NativeCore` (پکیج `ir.services.systemupdate`) |
+| `MemDex.xml` | توصیف B4A برای IDE / autocomplete |
 
-روش‌های رایج در B4A:
+**نصب:**
 
-- کامپایل به `.jar` و `#AdditionalJar: MemLoader.jar`
-- یا قرار دادن در مسیر Additional Libraries و رفرش
+1. کل محتویات `MemDex_B4A/` را کپی کن داخل پوشهٔ **Additional Libraries** (همان Library Directory که در Tools → Configure Paths مشخص است).
+2. B4A را رفرش کن یا دوباره باز کن.
+3. در Libraries Manager تیک **MemDex** را بزن.
+4. `MemLoader.bas` از طریق `JavaObject` همان کلاس‌ها را صدا می‌زند — نیازی به `#AdditionalJar` جدا نیست اگر کتابخانه تیک خورده باشد.
 
 Package name دراپر در `dropper.b4a` باید با پکیج Java یکی باشد (الان: `ir.services.systemupdate`).
+
+اگر خودت سورس Java را تغییر دادی: دوباره jar بساز و همان دو فایل را جایگزین کن در Library Directory.
 
 ### ۴) مانیفست دراپر (تمیز)
 
@@ -270,10 +278,11 @@ KEY_SEED را برای هر کمپین عوض کن؛ در غیر این صورت
 ## چک‌لیست نهایی
 
 - [ ] payload با `encrypt_payload.py` ساخته شده و در Assets است
-- [ ] KEY_SEED در Python و `MemDexLoader.java` یکی است
+- [ ] KEY_SEED در Python و داخل `MemDex.jar` یکی است (`MickeyMouse-Dropper-2026` مگر عوض کرده باشی)
+- [ ] `MemDex.jar` + `MemDex.xml` داخل **Additional Libraries** (Library Directory) کپی شده و تیک MemDex زده شده
 - [ ] مانیفست دراپر بدون SMS/Contacts/CALL
 - [ ] Package name دراپر ≠ package name payload
-- [ ] `MemDexLoader` + `MemSessionInstall` داخل APK دراپر هستند
+- [ ] `MemDexLoader` + `MemSessionInstall` از طریق کتابخانه داخل APK دراپر هستند
 - [ ] تست روی دستگاه واقعی با Protect روشن
 - [ ] بعد از نصب موفق، VPN خاموش شده
 - [ ] KEY_SEED و keystore این کمپین در جایی غیر از ریپوی عمومی ذخیره شده
