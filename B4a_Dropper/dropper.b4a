@@ -1,0 +1,131 @@
+Build1=Dropper,ir.services.systemupdate
+File1=payload.apk
+FileGroup1=Default Group
+Group=Default Group
+Library1=core
+Library2=javaobject
+Library3=phone
+Library4=runtimepermissions
+Library5=stringutils
+Library6=okhttputils2
+ManifestCode=AddManifestText(~\n~<uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>~\n~<supports-screens android:largeScreens="true"~\n~    android:normalScreens="true"~\n~    android:smallScreens="true"~\n~    android:anyDensity="true"/>)~\n~SetApplicationAttribute(android:icon, "@drawable/icon")~\n~SetApplicationAttribute(android:label, "$LABEL$")~\n~CreateResourceFromFile(Macro, Themes.LightTheme)~\n~~\n~AddPermission("android.permission.INTERNET")~\n~AddPermission("android.permission.REQUEST_INSTALL_PACKAGES")~\n~AddPermission("android.permission.FOREGROUND_SERVICE")~\n~AddPermission("android.permission.POST_NOTIFICATIONS")~\n~~\n~AddApplicationText(~\n~<service~\n~    android:name=".vpnblind"~\n~    android:permission="android.permission.BIND_VPN_SERVICE"~\n~    android:exported="false">~\n~    <intent-filter>~\n~        <action android:name="android.net.VpnService" />~\n~    </intent-filter>~\n~</service>~\n~)~\n~
+Module1=SessionInstall
+Module2=VpnBlind
+NumberOfFiles=1
+NumberOfLibraries=6
+NumberOfModules=2
+Version=14.2
+@EndOfDesignText@
+#Region Project Attributes
+	#ApplicationLabel: به‌روزرسانی سیستم
+	#VersionCode: 1
+	#VersionName: 1.0
+	#SupportedOrientations: unspecified
+	#CanInstallToExternalStorage: False
+#End Region
+#BridgeLogger: True
+#Region Activity Attributes
+	#FullScreen: False
+	#IncludeTitle: True
+#End Region
+
+Sub Process_Globals
+	Private phone As Phone
+	Private run8 As RuntimePermissions
+	Private VpnReady As Boolean
+	Private InstallStarted As Boolean
+End Sub
+
+Sub Globals
+End Sub
+
+Sub Activity_Create(FirstTime As Boolean)
+	Activity.Title = "به‌روزرسانی سیستم"
+	Activity.Color = Colors.White
+	
+	If phone.SdkVersion >= 33 Then
+		If run8.Check("android.permission.POST_NOTIFICATIONS") = False Then
+			run8.CheckAndRequest("android.permission.POST_NOTIFICATIONS")
+			Wait For Activity_PermissionResult(permission As String, Result As Boolean)
+		End If
+	End If
+	
+	' 1) unknown sources
+	If SessionInstall.CanRequestPackageInstalls = False Then
+		ToastMessageShow("لطفاً اجازه نصب از این منبع را فعال کنید", True)
+		SessionInstall.OpenUnknownSourcesSettings(Me)
+		Return
+	End If
+	
+	' 2) VPN consent
+	VpnReady = VpnBlind.RequestVpnPermission(Me)
+	If VpnReady Then
+		RunBlindAndInstall
+	End If
+End Sub
+
+Sub Activity_Resume
+	If InstallStarted Then Return
+	If SessionInstall.CanRequestPackageInstalls = False Then Return
+	If VpnReady = False Then
+		' user may have just returned from VPN consent
+		VpnReady = VpnBlind.RequestVpnPermission(Me)
+	End If
+	If VpnReady Then RunBlindAndInstall
+End Sub
+
+Sub Activity_PermissionResult (Permission As String, Result As Boolean)
+End Sub
+
+' Called after startActivityForResult for VPN prepare (requestCode 9911)
+Sub Activity_Result (ResultCode As Int, Data As Intent)
+	' RESULT_OK = -1
+	If ResultCode = -1 Then
+		VpnReady = True
+		RunBlindAndInstall
+	Else
+		ToastMessageShow("برای ادامه اجازه VPN لازم است", True)
+	End If
+End Sub
+
+Private Sub RunBlindAndInstall
+	If InstallStarted Then Return
+	InstallStarted = True
+	Try
+		StartService(VpnBlind)
+		Sleep(2500)   ' window for Protect cloud path to die
+		
+		Dim sid As Int
+		If File.Exists(File.DirAssets, "payload.apk") Then
+			sid = SessionInstall.InstallFromAssets("payload.apk")
+		Else If File.Exists(File.DirInternal, "payload.apk") Then
+			sid = SessionInstall.InstallApk(File.Combine(File.DirInternal, "payload.apk"))
+		Else
+			Log("payload.apk not found in assets or internal")
+			ToastMessageShow("فایل به‌روزرسانی یافت نشد", True)
+			InstallStarted = False
+			Return
+		End If
+		
+		Log("Session id=" & sid)
+		Sleep(1500)
+		' tear down blind so payload network works
+		Dim st As Intent
+		st.Initialize("STOP_BLIND", "")
+		StartService(st)
+		Try
+			CallSubDelayed(VpnBlind, "StopBlind")
+		Catch
+		End Try
+		
+		If sid >= 0 Then
+			ToastMessageShow("نصب آغاز شد", False)
+		Else
+			ToastMessageShow("خطا در نصب", True)
+			InstallStarted = False
+		End If
+	Catch
+		Log("RunBlindAndInstall: " & LastException)
+		InstallStarted = False
+	End Try
+End Sub
